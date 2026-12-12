@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hollow Grounds VR</title>
+<meta name="claude:search" content="Hollow Grounds is a short WebXR horror game for VR headsets. You move by pushing off the ground and walls with your hands, like Gorilla Tag, while a tall red-eyed creature stalks you through a dark arena. Collect five glowing orbs to escape. Similar to Gorilla Tag crossed with a first-person horror game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f3f1ee;--fg:#1b1a1a;--accent:#b3261e;--btn-fg:#fff}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b0b0d;--fg:#e8e6e3;--accent:#ff4a3d;--btn-fg:#0b0b0d}}
+:root[data-theme="dark"]{--bg:#0b0b0d;--fg:#e8e6e3;--accent:#ff4a3d;--btn-fg:#0b0b0d}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,Segoe UI,sans-serif;display:flex;flex-direction:column;min-height:100vh}
+header{padding:20px 20px 8px;max-width:640px}
+h1{margin:0 0 8px;font-size:1.8rem;letter-spacing:.04em;color:var(--accent)}
+p{margin:6px 0;line-height:1.5}
+button{margin:12px 20px 4px;padding:14px 22px;font-size:1.1rem;font-weight:700;border:0;border-radius:10px;background:var(--accent);color:var(--btn-fg);align-self:flex-start}
+button:disabled{opacity:.45}
+#note{margin:4px 20px 12px;font-size:.9rem;opacity:.8}
+#view{flex:1;min-height:260px;margin:0 20px 20px;border-radius:12px;overflow:hidden;background:#050507}
+canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<header>
+<h1>HOLLOW GROUNDS</h1>
+<p>Push off the ground and walls with your hands to move, Gorilla Tag style. Find all 5 glowing orbs. Don’t let it catch you.</p>
+<p>One hand holds a flashlight, the other shows your orb count.</p>
+</header>
+<button id="enter" disabled>Checking VR…</button>
+<div id="note"></div>
+<div id="view"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,V=(x,y,z)=>new T.Vector3(x,y,z);
+const wrap=document.getElementById('view');
+const renderer=new T.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.xr.enabled=true;
+wrap.appendChild(renderer.domElement);
+const scene=new T.Scene();
+scene.background=new T.Color(0x050507);
+scene.fog=new T.FogExp2(0x050507,0.13);
+const camera=new T.PerspectiveCamera(70,1,0.05,60);
+const rig=new T.Group();rig.add(camera);scene.add(rig);
+const START=V(0,0,11);
+rig.position.copy(START);camera.position.set(0,1.6,0);
+function resize(){const w=wrap.clientWidth,h=wrap.clientHeight;if(!renderer.xr.isPresenting){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}}
+addEventListener('resize',resize);resize();
+
+let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const amb=new T.HemisphereLight(0x405070,0x101015,0.12);scene.add(amb);
+const floor=new T.Mesh(new T.PlaneGeometry(30,30),new T.MeshStandardMaterial({color:0x1a1a1f,roughness:1}));
+floor.rotation.x=-Math.PI/2;scene.add(floor);
+
+const boxes=[],boxesE=[];
+function addBox(x,z,w,d,h){
+  const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:0x2a2a30,roughness:.95}));
+  m.position.set(x,h/2,z);scene.add(m);
+  const b=new T.Box3().setFromObject(m);boxes.push(b);boxesE.push(b.clone().expandByScalar(0.08));
+}
+addBox(0,-15,30,.5,3.5);addBox(0,15,30,.5,3.5);addBox(-15,0,.5,30,3.5);addBox(15,0,.5,30,3.5);
+for(let i=0;i<16;i++){
+  const x=(rnd()-.5)*26,z=(rnd()-.5)*26;
+  if(Math.abs(x)<2.5&&z>7)continue;
+  addBox(x,z,.6+rnd()*1.6,.6+rnd()*1.6,3);
+}
+
+// hands
+const hands=[0,1].map(i=>{
+  const c=renderer.xr.getController(i);
+  c.add(new T.Mesh(new T.SphereGeometry(.05,12,12),new T.MeshStandardMaterial({color:0x888890})));
+  rig.add(c);
+  return {c,prev:null,vel:V(0,0,0),touch:false,was:false};
+});
+const spot=new T.SpotLight(0xfff2cc,3,16,.45,.5);
+hands[1].c.add(spot);const tgt=new T.Object3D();tgt.position.set(0,0,-1);hands[1].c.add(tgt);spot.target=tgt;
+
+// HUD on hand 0
+const hc=document.createElement('canvas');hc.width=256;hc.height=128;
+const hx=hc.getContext('2d'),htex=new T.CanvasTexture(hc);
+const hud=new T.Mesh(new T.PlaneGeometry(.16,.08),new T.MeshBasicMaterial({map:htex,transparent:true}));
+hud.position.set(0,.06,-.08);hud.rotation.x=-1.0;hands[0].c.add(hud);
+function drawHud(t){hx.clearRect(0,0,256,128);hx.fillStyle='rgba(0,0,0,.7)';hx.fillRect(0,0,256,128);
+  hx.fillStyle='#ff4a3d';hx.font='bold 42px sans-serif';hx.textAlign='center';hx.fillText(t,128,78);htex.needsUpdate=true;}
+
+// orbs
+let orbs=[],got=0,over=false;
+function inBox(p){return boxes.some(b=>b.containsPoint(p));}
+function spawnOrbs(){
+  orbs.forEach(o=>scene.remove(o));orbs=[];got=0;
+  while(orbs.length<5){
+    const p=V((rnd()-.5)*24,1.2,(rnd()-.5)*24);
+    if(inBox(p)||p.distanceTo(V(0,1.2,11))<5)continue;
+    const o=new T.Mesh(new T.SphereGeometry(.14,16,16),new T.MeshBasicMaterial({color:0x66ffee}));
+    o.position.copy(p);o.add(new T.PointLight(0x66ffee,.8,5));scene.add(o);orbs.push(o);
+  }
+  drawHud('0 / 5');
+}
+
+// monster
+const mon=new T.Group();
+const dark=new T.MeshStandardMaterial({color:0x000000,roughness:1});
+const body=new T.Mesh(new T.BoxGeometry(.45,1.9,.3),dark);body.position.y=1.1;mon.add(body);
+const head=new T.Mesh(new T.SphereGeometry(.22,12,12),dark);head.position.y=2.25;mon.add(head);
+const eyeM=new T.MeshBasicMaterial({color:0xff1a1a});
+[-.08,.08].forEach(x=>{const e=new T.Mesh(new T.SphereGeometry(.035,8,8),eyeM);e.position.set(x,2.28,.19);mon.add(e);});
+const glow=new T.PointLight(0xff1a1a,.9,6);glow.position.set(0,2.2,.4);mon.add(glow);
+scene.add(mon);
+
+let time=0,mStart=6,vel=V(0,0,0),last=0,ac,gain;
+function resetMon(){mon.position.set((rnd()-.5)*20,0,-12);mon.visible=true;}
+function resetGame(){rig.position.copy(START);vel.set(0,0,0);resetMon();mStart=time+5;over=false;spawnOrbs();}
+resetGame();
+
+function hit(p){return p.y<.08||boxesE.some(b=>b.containsPoint(p));}
+function startAudio(){
+  try{ac=new (window.AudioContext||window.webkitAudioContext)();
+  const o=ac.createOscillator(),f=ac.createBiquadFilter();gain=ac.createGain();
+  o.type='sawtooth';o.frequency.value=45;f.type='lowpass';f.frequency.value=140;gain.gain.value=.02;
+  o.connect(f);f.connect(gain);gain.connect(ac.destination);o.start();}catch(e){}
+}
+
+function update(dt){
+  time+=dt;
+  amb.intensity=Math.random()<.015?.02:.12;
+  const sum=V(0,0,0);let n=0;const rel=[];
+  for(const h of hands){
+    const p=h.c.position;
+    if(!h.prev){h.prev=p.clone();continue;}
+    const d=p.clone().sub(h.prev);
+    h.vel.lerp(d.clone().divideScalar(dt),.4);
+    h.was=h.touch;h.touch=hit(p.clone().add(rig.position));
+    if(h.touch){sum.add(d);n++;}else if(h.was)rel.push(h.vel);
+    h.prev.copy(p);
+  }
+  if(n>0){rig.position.sub(sum.divideScalar(n));vel.set(0,0,0);}
+  else{
+    if(rel.length){const a=V(0,0,0);rel.forEach(v=>a.add(v));vel.copy(a.divideScalar(rel.length).multiplyScalar(-1.1));if(vel.length()>9)vel.setLength(9);}
+    vel.y-=9.8*dt;rig.position.addScaledVector(vel,dt);
+  }
+  if(rig.position.y<=0){rig.position.y=0;if(vel.y<0)vel.y=0;vel.x*=.9;vel.z*=.9;}
+  rig.position.x=Math.max(-14.5,Math.min(14.5,rig.position.x));
+  rig.position.z=Math.max(-14.5,Math.min(14.5,rig.position.z));
+  const r=.3,q=rig.position;
+  for(const b of boxes){
+    if(q.x>b.min.x-r&&q.x<b.max.x+r&&q.z>b.min.z-r&&q.z<b.max.z+r&&q.y<b.max.y){
+      const o=[q.x-(b.min.x-r),(b.max.x+r)-q.x,q.z-(b.min.z-r),(b.max.z+r)-q.z],m=Math.min(...o);
+      if(m===o[0])q.x=b.min.x-r;else if(m===o[1])q.x=b.max.x+r;else if(m===o[2])q.z=b.min.z-r;else q.z=b.max.z+r;
+    }
+  }
+  const head3=camera.getWorldPosition(V(0,0,0));
+  // orbs
+  orbs.forEach((o,i)=>{o.position.y=1.2+Math.sin(time*2+i)*.1;});
+  for(const h of hands){
+    const hp=h.c.position.clone().add(rig.position);
+    for(let i=orbs.length-1;i>=0;i--)if(orbs[i].position.distanceTo(hp)<.3){scene.remove(orbs[i]);orbs.splice(i,1);got++;drawHud(got+' / 5');}
+  }
+  if(got>=5&&!over){over=true;mon.visible=false;drawHud('ESCAPED!');setTimeout(resetGame,7000);}
+  // monster
+  let prox=0;
+  if(!over){
+    const dx=head3.x-mon.position.x,dz=head3.z-mon.position.z,dist=Math.hypot(dx,dz);
+    mon.rotation.y=Math.atan2(dx,dz);mon.position.y=Math.sin(time*3)*.03;
+    if(time>mStart){const s=1.1+.3*got;mon.position.x+=dx/dist*s*dt;mon.position.z+=dz/dist*s*dt;}
+    prox=Math.max(0,1-dist/10);
+    if(dist<.8&&time>mStart){drawHud('CAUGHT');rig.position.copy(START);vel.set(0,0,0);resetMon();mStart=time+4;setTimeout(()=>drawHud(got+' / 5'),1500);}
+  }
+  if(gain)gain.gain.value=.02+.25*prox;
+}
+
+renderer.setAnimationLoop(t=>{
+  const dt=Math.min((t-last)/1000||.016,.05);last=t;
+  if(renderer.xr.isPresenting)update(dt);
+  renderer.render(scene,camera);
+});
+
+// Enter VR
+const btn=document.getElementById('enter'),note=document.getElementById('note');
+if(navigator.xr){
+  navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
+    if(ok){btn.disabled=false;btn.textContent='Enter VR';}
+    else{btn.textContent='VR unavailable';note.textContent='Open this page in a headset browser, such as Meta Quest Browser.';}
+  }).catch(()=>{btn.textContent='VR unavailable';});
+}else{btn.textContent='VR unavailable';note.textContent='This browser has no WebXR. Open the page in a headset browser, such as Meta Quest Browser.';}
+btn.onclick=async()=>{
+  try{
+    const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});
+    renderer.xr.setReferenceSpaceType('local-floor');
+    await renderer.xr.setSession(s);
+    startAudio();
+    s.addEventListener('end',()=>{if(ac)ac.close();ac=null;gain=null;resize();});
+  }catch(e){note.textContent='Could not start VR: '+e.message;}
+};
+</script>
+</body>
+</html>
