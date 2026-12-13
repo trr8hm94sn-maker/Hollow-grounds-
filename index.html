@@ -140,7 +140,7 @@ function update(dt){
   }
   if(n>0){rig.position.sub(sum.divideScalar(n));vel.set(0,0,0);}
   else{
-    if(rel.length){const a=V(0,0,0);rel.forEach(v=>a.add(v));vel.copy(a.divideScalar(rel.length).multiplyScalar(-1.1));if(vel.length()>9)vel.setLength(9);}
+    if(rel.length){const a=V(0,0,0);rel.forEach(v=>a.add(v));vel.copy(a.divideScalar(rel.length).multiplyScalar(-1.7));if(vel.length()>12)vel.setLength(12);}
     vel.y-=9.8*dt;rig.position.addScaledVector(vel,dt);
   }
   if(rig.position.y<=0){rig.position.y=0;if(vel.y<0)vel.y=0;vel.x*=.9;vel.z*=.9;}
