@@ -28,7 +28,7 @@ canvas{display:block;width:100%;height:100%}
 <body>
 <header>
 <h1>HOLLOW GROUNDS</h1>
-<p><small>Version 12.2: monster visibility</small></p>
+<p><small>Version 13: faster monsters, scarier look, eating jump scare</small></p>
 <p>Push off the ground and walls with your hands to move, Gorilla Tag style. Find all 5 glowing orbs. Don’t let it catch you. It creeps closer fastest when you look away.</p>
 <p>One hand holds a flashlight, the other shows your orb count.</p>
 <p>Tip: hold the trigger or grip to grab the air, then pull your hand back to launch yourself.</p>
@@ -188,14 +188,18 @@ function mkMonster3D(){
   const head=new T.Group();head.position.set(0,.08,.4);chest.add(head);
   const mask=new T.Mesh(new T.SphereGeometry(.17,10,10),mat);mask.scale.set(.8,1.5,.9);head.add(mask);
   const beak=claw(.36,.06);beak.position.set(0,-.15,.1);head.add(beak);
+  const jaw=new T.Group();jaw.position.set(0,-.12,.08);head.add(jaw);jaw.add(claw(.34,.05));
+  const tm=new T.MeshBasicMaterial({color:0xe8e4d8}),hair=[];
+  for(let i=0;i<6;i++){const a=i/6*Math.PI*2,t=claw(.07,.012);t.geometry.rotateX(Math.PI);t.material=tm;t.position.set(Math.cos(a)*.05,-.02,Math.sin(a)*.05);jaw.add(t);}
+  for(let i=0;i<16;i++){const h=new T.Mesh(new T.PlaneGeometry(.05,.7+Math.random()*.5),mat),a=Math.random()*Math.PI*2;h.geometry.translate(0,-.4,0);h.position.set(Math.cos(a)*.14,.25,Math.sin(a)*.1-.05);h.rotation.y=a;head.add(h);hair.push(h);}
   [-.07,.07].forEach(x=>{const e=new T.Mesh(new T.SphereGeometry(.045,8,8),eyeM);e.position.set(x,.08,.14);head.add(e);const gs=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending}));gs.scale.set(.32,.32,1);gs.position.set(x,.08,.17);head.add(gs);});
   const el=new T.PointLight(0xffffff,.9,7);el.position.set(0,.08,.3);head.add(el);
   const arm=side=>{
     const sh=new T.Group();sh.position.set(side*.3,-.02,0);chest.add(sh);
-    sh.add(limb(.8,.07,.05));
-    const elb=new T.Group();elb.position.y=-.8;sh.add(elb);elb.add(limb(.85,.05,.04));
-    const hand=new T.Group();hand.position.y=-.85;elb.add(hand);
-    for(let i=0;i<4;i++){const f=claw(.42,.017);f.rotation.z=(i-1.5)*.2;f.rotation.x=.15;hand.add(f);}
+    sh.add(limb(.95,.07,.05));
+    const elb=new T.Group();elb.position.y=-.95;sh.add(elb);elb.add(limb(1.0,.05,.04));
+    const hand=new T.Group();hand.position.y=-1.0;elb.add(hand);
+    for(let i=0;i<4;i++){const f=claw(.6,.02);f.rotation.z=(i-1.5)*.2;f.rotation.x=.15;hand.add(f);}
     return {sh,elb,hand};
   };
   const leg=side=>{
@@ -212,7 +216,7 @@ function mkMonster3D(){
     const r=new T.Mesh(new T.PlaneGeometry(.07,.5+Math.random()*.5),mat);r.geometry.translate(0,-.35,0);
     const a=i/12*Math.PI*2;r.position.set(Math.cos(a)*.17,.9,Math.sin(a)*.12);r.rotation.y=a;body.add(r);rags.push(r);
   }
-  return {g,k:{body,chest,head,aL,aR,lL,lR,rags}};
+  return {g,k:{body,chest,head,aL,aR,lL,lR,rags,jaw,hair}};
 }
 function animMon(m,dt,speed){
   const k=m.k,idle=speed<.25,run=speed>1.8;
@@ -231,9 +235,12 @@ function animMon(m,dt,speed){
   const th=Math.sin(p*.6)*.08+(idle&&Math.sin(p*3.1)>.97?.6:0);
   k.head.rotation.z+=(th-k.head.rotation.z)*Math.min(1,dt*10);
   k.rags.forEach((r,i)=>{r.rotation.x=Math.sin(p*.8+i)*.25+(run?.5:.1);});
+  k.jaw.rotation.x=-(idle?.05:run?.7+Math.sin(p*2)*.2:.15);
+  k.hair.forEach((h,i)=>{h.rotation.x=Math.sin(p*.9+i)*.2+(run?.6:.1);});
+  if(run){k.head.rotation.x=.3+Math.sin(p*5)*.1;k.aL.sh.rotation.x+=Math.sin(p*5.1)*.12;k.aR.sh.rotation.x+=Math.sin(p*5.3)*.12;}else k.head.rotation.x*=.9;
 }
 const SPAWN=[[0,-11],[-10,-3],[10,-3]];
-const mons=SPAWN.map(([x,z])=>{const mo=mkMonster3D();mo.g.position.set(x,0,z);scene.add(mo.g);return {g:mo.g,k:mo.k,ph:0,px:x,pz:z,va:0,ang:0,st:'patrol',wx:x,wz:z,wt:0,lx:0,lz:0,until:0,pan:null};});
+const mons=SPAWN.map(([x,z])=>{const mo=mkMonster3D();mo.g.position.set(x,0,z);mo.g.scale.setScalar(1.2);scene.add(mo.g);return {g:mo.g,k:mo.k,ph:0,px:x,pz:z,va:0,ang:0,st:'patrol',wx:x,wz:z,wt:0,lx:0,lz:0,until:0,pan:null};});
 
 let proxG=0,beat=0,flash=0;
 let time=0,mStart=6,vel=V(0,0,0),last=0,ac,gain;
@@ -465,14 +472,14 @@ function hostSim(dt,head3,fw){
     if(m.st==='chase'){
       tx=m.lx;tz=m.lz;turn=4;
       const watched=list.some(p=>{const vx=gp.x-p.x,vz=gp.z-p.z,vd=Math.hypot(vx,vz)||1;return vd<25&&(p.fx*vx+p.fz*vz)/vd>.75;});
-      sp=watched?.5:2.2+.3*got;
+      sp=watched?1.2:4.4+.4*got;
     }else if(m.st==='search'){
-      tx=m.lx;tz=m.lz;sp=1.5;
+      tx=m.lx;tz=m.lz;sp=2.3;
       if(Math.hypot(tx-gp.x,tz-gp.z)<1.2){sp=0;m.ang+=dt*1.2;}
       if(time>m.until){m.st='patrol';m.wt=0;}
     }else{
       if(time>m.wt||Math.hypot(m.wx-gp.x,m.wz-gp.z)<1.2){m.wx=cl((Math.random()-.5)*28);m.wz=cl((Math.random()-.5)*26);m.wt=time+14;}
-      tx=m.wx;tz=m.wz;sp=1.0;turn=1.5;
+      tx=m.wx;tz=m.wz;sp=1.7;turn=1.5;
     }
     if(time<=mStart)continue;
     const ddx=tx-gp.x,ddz=tz-gp.z,dd=Math.hypot(ddx,ddz);
@@ -516,12 +523,39 @@ function scream(){if(!ac)return;const t=ac.currentTime,out=ac.createGain();
   const gr=ac.createOscillator(),gf=ac.createBiquadFilter(),gg=ac.createGain();gr.type='sawtooth';gr.frequency.setValueAtTime(70,t);gr.frequency.linearRampToValueAtTime(40,t+1.8);gf.type='lowpass';gf.frequency.value=300;gg.gain.value=.5;gr.connect(gf);gf.connect(gg);gg.connect(out);gr.start(t);gr.stop(t+1.9);
   tl.start(t);tl.stop(t+1.9);out.connect(ac.destination);}
 let scare=0,blackout=0,nextEvt=25;
+function mkMaw(){
+  const mat=new T.MeshStandardMaterial({color:0x2a2a30,emissive:0x202028,roughness:.9,side:T.DoubleSide});
+  const g=new T.Group(),cone=(len,r)=>{const geo=new T.ConeGeometry(r,len,8);geo.rotateX(Math.PI);geo.translate(0,-len/2,0);return new T.Mesh(geo,mat);};
+  const mask=new T.Mesh(new T.SphereGeometry(.5,14,14),mat);mask.scale.set(.85,1.5,.9);mask.position.y=.7;g.add(mask);
+  const eyeM=new T.MeshBasicMaterial({color:0xffffff,fog:false});
+  [-.2,.2].forEach(x=>{
+    const e=new T.Mesh(new T.SphereGeometry(.09,10,10),eyeM);e.position.set(x,.95,.4);g.add(e);
+    const gs=new T.Sprite(new T.SpriteMaterial({map:glowTex,transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending}));gs.scale.set(.6,.6,1);gs.position.set(x,.95,.45);g.add(gs);
+  });
+  const tm=new T.MeshBasicMaterial({color:0xe8e4d8});
+  const tooth=(len,r,up)=>{const geo=new T.ConeGeometry(r,len,5);if(up)geo.translate(0,len/2,0);else{geo.rotateX(Math.PI);geo.translate(0,-len/2,0);}return new T.Mesh(geo,tm);};
+  const upper=cone(.75,.24);upper.position.set(0,.3,.38);g.add(upper);
+  for(let i=0;i<8;i++){const a=i/8*Math.PI*2,t=tooth(.16,.025,false);t.position.set(Math.cos(a)*.2,.3,.38+Math.sin(a)*.2);g.add(t);}
+  const jaw=new T.Group();jaw.position.set(0,.3,.38);g.add(jaw);jaw.add(cone(.65,.2));
+  for(let i=0;i<8;i++){const a=i/8*Math.PI*2,t=tooth(.16,.025,true);t.position.set(Math.cos(a)*.17,0,Math.sin(a)*.17);jaw.add(t);}
+  g.scale.setScalar(1.5);g.visible=false;scene.add(g);return {g,jaw};
+}
+const maw=mkMaw();
+let sc={x:0,y:0,z:0,fx:0,fz:-1};const scRig=V(0,0,0);
+function crunch(){if(!ac)return;const t=ac.currentTime,n=Math.floor(ac.sampleRate*.15),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);const so=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();f.type='lowpass';f.frequency.value=900;so.buffer=b;g.gain.value=1;so.connect(f);f.connect(g);g.connect(ac.destination);so.start(t);}
 function startScare(hp,fw){
-  scare=1.6;flash=1.6;bang();scream();drawHud('CAUGHT');
+  scare=1.6;flash=.5;bang();scream();drawHud('CAUGHT');
   const fh=Math.hypot(fw.x,fw.z)||1;
-  mon.visible=true;mon.scale.setScalar(1.4);mon.rotation.z=0;
-  mon.position.set(hp.x+fw.x/fh*.6,hp.y-3.2,hp.z+fw.z/fh*.6);
-  mon.rotation.y=Math.atan2(-fw.x,-fw.z);
+  sc={x:hp.x,y:hp.y,z:hp.z,fx:fw.x/fh,fz:fw.z/fh};scRig.copy(rig.position);
+  maw.g.visible=true;
+  [900,1050,1200,1350].forEach(ms=>setTimeout(crunch,ms));
+}
+function mawStep(){
+  const t=1.6-scare,d=t<.7?1.7-1.55*(t/.7)*(t/.7):.15;
+  maw.g.position.set(sc.x+sc.fx*d,sc.y-.3,sc.z+sc.fz*d);
+  maw.g.rotation.y=Math.atan2(-sc.fx,-sc.fz);maw.g.rotation.z=(Math.random()-.5)*.08;
+  maw.jaw.rotation.x=-(t<.5?.2+t*1.4:.9+.25*Math.sin(t*16))*1.1;
+  if(t>1.15)scene.fog.density=2.5;
 }
 const MEL=[440,523,659,523,587,494,440,0,392,494,587,494,523,440,392,0,440,523,622,523,587,494,415,0];
 let noteT=0,noteI=0;
@@ -596,9 +630,10 @@ function update(dt){
   // monster
   let prox=0;
   if(scare>0){
-    scare-=dt;rig.position.x+=(Math.random()-.5)*.06;rig.position.z+=(Math.random()-.5)*.06;
-    if(Math.random()<.4){mon.rotation.z=(Math.random()-.5)*.6;mon.scale.setScalar(1.35+Math.random()*.25);}
-    if(scare<=0){mon.rotation.z=0;mon.visible=false;mon.scale.setScalar(1);rig.position.copy(START);vel.set(0,0,0);resetMon();mStart=time+4;drawHud(got+' / 5');}
+    scare-=dt;
+    rig.position.set(scRig.x+(Math.random()-.5)*.06,scRig.y,scRig.z+(Math.random()-.5)*.06);vel.set(0,0,0);
+    mawStep();
+    if(scare<=0){maw.g.visible=false;scene.fog.density=.11;rig.position.copy(START);resetMon();mStart=time+4;drawHud(got+' / 5');}
     if(gain)gain.gain.value=.4;return;
   }
   if(!over){
