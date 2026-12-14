@@ -28,7 +28,7 @@ canvas{display:block;width:100%;height:100%}
 <body>
 <header>
 <h1>HOLLOW GROUNDS</h1>
-<p><small>Version 15.4: waist-height floor, drop in</small></p>
+<p><small>Version 15.5: lobby movement, arm fix, lighter forest</small></p>
 <p>Push off the ground and walls with your hands to move, Gorilla Tag style. Find all 5 glowing orbs. Don’t let it catch you. It creeps closer fastest when you look away.</p>
 <p>One hand holds a flashlight, the other shows your orb count.</p>
 <p>Tip: hold the trigger or grip to grab the air, then pull your hand back to launch yourself.</p>
@@ -68,7 +68,7 @@ const floor=new T.Mesh(new T.PlaneGeometry(30,30),new T.MeshStandardMaterial({co
 floor.rotation.x=-Math.PI/2;scene.add(floor);
 
 const boxes=[],boxesE=[];
-const boxMats=[],foliage=[],mapObjs=[],mapBoxes=[],folMat=new T.MeshStandardMaterial({color:0x0b2a12,roughness:1});
+const boxMats=[],foliage=[],mapObjs=[],mapBoxes=[],folMat=new T.MeshStandardMaterial({color:0x153f1e,roughness:1});
 function addBoxE(b){const e=b.clone().expandByScalar(.2);boxes.push(b);boxesE.push(e);mapBoxes.push([b,e]);}
 function addBox(x,z,w,d,h){
   const mt=new T.MeshStandardMaterial({color:0x2a2a30,roughness:.95});boxMats.push(mt);
@@ -265,20 +265,20 @@ let proxG=0,beat=0,flash=0;
 let time=0,mStart=6,vel=V(0,0,0),last=0,ac,gain;
 function resetMon(){mons.forEach((m,i)=>{m.g.position.set(SPAWN[i][0],0,SPAWN[i][1]);m.px=SPAWN[i][0];m.pz=SPAWN[i][1];m.st='patrol';m.wx=SPAWN[i][0];m.wz=SPAWN[i][1];m.wt=0;});}
 function resetGame(seed){rig.position.copy(START);vel.set(0,0,0);resetMon();mStart=time+5;nextEvt=time+25;scare=0;blackout=0;mon.scale.setScalar(1);over=false;spawnOrbs(seed);}
-let mode='lobby';var mirror=null,cubeC=null,cubeH=null,pcStatus='';
+let mode='lobby';var mirror=null,cubeC=null,cubeH=null,pcStatus='',propsReady=false;
 function mkCube(x,c,txt){const m=new T.Mesh(new T.BoxGeometry(.4,.4,.4),new T.MeshBasicMaterial({color:c}));m.position.set(x,1.1,9);m.add(new T.PointLight(c,1,6));
   const cv=document.createElement('canvas');cv.width=256;cv.height=64;const x2=cv.getContext('2d');x2.fillStyle='#fff';x2.font='bold 34px sans-serif';x2.textAlign='center';x2.fillText(txt,128,44);
   const t=new T.Mesh(new T.PlaneGeometry(.8,.2),new T.MeshBasicMaterial({map:new T.CanvasTexture(cv),transparent:true}));t.position.y=.45;m.add(t);scene.add(m);return m;}
 const playCube=mkCube(2,0xff2a2a,'PLAY'),homeCube=mkCube(-2,0x33ff88,'LOBBY');
 function setMode(m,seed,df){
-  mode=m;liftNow=m==='game'?lift:0;START.y=-liftNow;rig.position.copy(START);vel.set(0,0,0);over=false;
+  mode=m;liftNow=lift;START.y=-liftNow;if(propsReady)placeProps();rig.position.copy(START);vel.set(0,0,0);over=false;
   if(m==='game'){applyDiff(df);resetGame(seed);rig.position.y=0;}
   mons.forEach(x=>{x.g.visible=m==='game';});mon.visible=false;foliage.forEach(c=>{c.visible=true;});cabin.visible=m==='lobby';cabinCol(m==='lobby');orbs.forEach(o=>{o.visible=m==='game';});
   playCube.visible=m==='lobby';homeCube.visible=m==='game';
   if(mirror){mirror.visible=m==='lobby';cubeC.visible=m==='lobby';cubeH.visible=m==='lobby';}
-  scene.fog.density=m==='game'?.11:.03;
-  amb.color.set(m==='game'?0x2f4a3a:0x1a2540);amb.groundColor.set(m==='game'?0x0a140a:0x0b0f1a);
-  boxMats.forEach(mt=>mt.color.set(m==='game'?0x241a12:0x120d09));floor.material.color.set(0x0a1209);
+  scene.fog.density=m==='game'?.085:.03;
+  amb.color.set(m==='game'?0x4f7a60:0x1a2540);amb.groundColor.set(m==='game'?0x14281a:0x0b0f1a);
+  boxMats.forEach(mt=>mt.color.set(m==='game'?0x3a2a1c:0x120d09));floor.material.color.set(0x15271b);
   if(m==='lobby')drawHud('LOBBY');
   document.querySelectorAll('audio').forEach(a=>{a.muted=false;});
 }
@@ -481,6 +481,13 @@ function pcStep(dt){
   }
 }
 
+function placeProps(){
+  const o=-.6+(1-lift);
+  playCube.position.y=homeCube.position.y=cubeC.position.y=cubeH.position.y=1.1+o;
+  mirror.position.y=1.5+o;pcGroup.position.y=o;
+}
+propsReady=true;placeProps();
+
 // ---- online lobby (PeerJS) ----
 let peer=null,myStream=null,isHost=true,startCd=0;const players={};const conns={},avatars={};let sendT=0;
 function say(t){document.getElementById('net').textContent=t;pcStatus=t;}
@@ -510,6 +517,7 @@ const UPV=V(0,1,0);
 function limbTo(m,p0,p1,r){const d=p1.clone().sub(p0),len=d.length()||.001;m.position.copy(p0).addScaledVector(d,.5);m.scale.set(r,len,r);m.quaternion.setFromUnitVectors(UPV,d.divideScalar(len));}
 function poseAvatar(a,lp,rp){
   const hp=a.head.position,yaw=new T.Euler().setFromQuaternion(a.head.quaternion,'YXZ').y,rx=Math.cos(yaw),rz=-Math.sin(yaw);
+  const sl=(lp.x-hp.x)*rx+(lp.z-hp.z)*rz,sr=(rp.x-hp.x)*rx+(rp.z-hp.z)*rz;if(sl>sr){const t=lp;lp=rp;rp=t;}
   a.torso.position.set(hp.x,hp.y-.42,hp.z);a.torso.rotation.y=yaw;
   limbTo(a.aL,V(hp.x-rx*.19,hp.y-.2,hp.z-rz*.19),lp,.035);limbTo(a.aR,V(hp.x+rx*.19,hp.y-.2,hp.z+rz*.19),rp,.035);
 }
@@ -750,9 +758,9 @@ function lobbyMusic(dt){
 }
 function update(dt){
   time+=dt;
-  amb.intensity=Math.random()<.015+proxG*.1?.02:.1;
+  amb.intensity=Math.random()<.015+proxG*.1?.06:.32;
   spot.intensity=(proxG>.35&&Math.random()<.15)?.2:3;
-  if(flash>0){flash-=dt;scene.background.set(0x8a0000);scene.fog.color.set(0x8a0000);}else{scene.background.set(0x030805);scene.fog.color.set(0x030805);}
+  if(flash>0){flash-=dt;scene.background.set(0x8a0000);scene.fog.color.set(0x8a0000);}else{scene.background.set(0x0a1a12);scene.fog.color.set(0x0a1a12);}
   if(blackout>0){blackout-=dt;amb.intensity=0;spot.intensity=0;}
   const hv=[];let contact=false;
   for(const h of hands){
